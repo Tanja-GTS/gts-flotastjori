@@ -14,6 +14,7 @@ import { entraAuth } from './middleware/entraAuth';
 import { maintenanceGate } from './middleware/maintenance';
 import { confirmRouter } from './routes/confirm';
 import { warmShiftCache } from './controllers/shiftsController';
+import { startMissedClockInAlerts } from './services/missedClockInService';
 
 const app = express();
 
@@ -137,6 +138,9 @@ const server = app.listen(port, host, () => {
   console.log(`Backend listening on http://${host}:${port}`);
   // eslint-disable-next-line no-console
   if (serveFrontend) console.log('Serving frontend (dist auto-detected)');
+
+  // Missed clock-in emails to the manager on duty (off unless DUTY_ALERTS_ENABLED=true).
+  startMissedClockInAlerts();
 
   // Warm the shift caches on startup so the first user request is fast.
   // Runs in the background — does not block the server from accepting connections.

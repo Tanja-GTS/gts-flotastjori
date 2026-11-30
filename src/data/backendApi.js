@@ -285,3 +285,17 @@ export async function confirmShift({ shiftId, status }) {
     body: JSON.stringify({ status }),
   });
 }
+
+// Manager on duty + missed clock-in alerts (test page /duty-check).
+export async function fetchDutyCheck() {
+  return fetchJson(`${getBaseUrl()}/api/duty/check`);
+}
+
+export async function fetchDutyPreview() {
+  const data = await fetchJson(`${getBaseUrl()}/api/duty/preview`);
+  return data.shifts || [];
+}
+
+export async function sendDutyTestEmail() {
+  return fetchJson(`${getBaseUrl()}/api/duty/test-email`, { method: 'POST' });
+}
