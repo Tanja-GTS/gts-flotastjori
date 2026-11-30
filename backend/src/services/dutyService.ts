@@ -239,6 +239,43 @@ async function requireListId(key: DutyListKey): Promise<string> {
   return id;
 }
 
+// SharePoint gives each column a hidden code name, fixed when the column is
+// first created, and it is not always what was typed: "Order" is reserved by
+// SharePoint, so a column typed "Order" becomes "Order0". Find each column by
+// its code name first, else by the name people see.
+type GraphColumnLite = { name: string; displayName?: string; hidden?: boolean; readOnly?: boolean };
+
+export function pickColumnNames(cols: GraphColumnLite[], wanted: string[]): Record<string, string | null> {
+  const visible = cols.filter((c) => !c.hidden);
+  const out: Record<string, string | null> = {};
+  for (const want of wanted) {
+    const byCode = visible.find((c) => c.name === want);
+    const byLabel = visible.find((c) => !c.readOnly && asString(c.displayName).toLowerCase() === want.toLowerCase());
+    out[want] = byCode?.name || byLabel?.name || null;
+  }
+  return out;
+}
+
+const columnNameCache = new Map<DutyListKey, { at: number; names: Record<string, string | null> }>();
+
+async function columnNames(key: DutyListKey): Promise<Record<string, string>> {
+  const cached = columnNameCache.get(key);
+  let names = cached && Date.now() - cached.at < 10 * 60_000 ? cached.names : null;
+  if (!names) {
+    const { base, token } = await siteUrl();
+    const cols = await graphGet<{ value: GraphColumnLite[] }>(
+      `${base}/lists/${encodeURIComponent(await requireListId(key))}/columns`,
+      token
+    );
+    names = pickColumnNames(cols.value || [], EXPECTED[key].map((e) => e.name));
+    columnNameCache.set(key, { at: Date.now(), names });
+  }
+  // A missing column reads as empty; the setup check reports it.
+  const out: Record<string, string> = {};
+  for (const [want, code] of Object.entries(names)) out[want] = code || want;
+  return out;
+}
+
 export async function loadManagers(opts: { fresh?: boolean } = {}): Promise<DutyManager[]> {
   if (opts.fresh) cacheInvalidatePrefix('duty|managers');
   return cacheGetOrSet<DutyManager[]>({
@@ -247,16 +284,17 @@ export async function loadManagers(opts: { fresh?: boolean } = {}): Promise<Duty
     staleWhileRevalidate: false,
     factory: async () => {
       const items = await readAllItems(await requireListId('managers'));
+      const col = await columnNames('managers');
       return items.map((it) => {
         const f = it.fields || {};
         return {
           id: asString(it.id),
           name: asString(f.Title),
-          email: asString(f.Email).toLowerCase(),
-          mobile: asString(f.Mobile),
-          active: asBool(f.Active, true),
-          workspace: asString(f.Workspace).toLowerCase(),
-          order: asNumber(f.Order),
+          email: asString(f[col.Email]).toLowerCase(),
+          mobile: asString(f[col.Mobile]),
+          active: asBool(f[col.Active], true),
+          workspace: asString(f[col.Workspace]).toLowerCase(),
+          order: asNumber(f[col.Order]),
         };
       });
     },
@@ -271,12 +309,13 @@ export async function loadChanges(opts: { fresh?: boolean } = {}): Promise<DutyC
     staleWhileRevalidate: false,
     factory: async () => {
       const items = await readAllItems(await requireListId('changes'));
+      const col = await columnNames('changes');
       const out: DutyChange[] = [];
       for (const it of items) {
         const f = it.fields || {};
-        const start = asTime(f.Start);
-        const end = asTime(f.End);
-        const managerId = asString(f.ManagerLookupId);
+        const start = asTime(f[col.Start]);
+        const end = asTime(f[col.End]);
+        const managerId = asString(f[`${col.Manager}LookupId`]);
         if (start == null || end == null || end <= start || !managerId) continue;
         out.push({ id: asString(it.id), managerId, note: asString(f.Title), start, end });
       }
@@ -313,18 +352,19 @@ export async function loadAlertLogKeys(): Promise<Set<string>> {
 export async function writeAlertLog(row: AlertLogRow): Promise<void> {
   const { base, token } = await siteUrl();
   const listId = await requireListId('log');
+  const col = await columnNames('log');
   await graphPost(`${base}/lists/${encodeURIComponent(listId)}/items`, token, {
     fields: {
       Title: row.key,
-      ShiftDate: `${row.shiftDate}T00:00:00Z`,
-      Shift: row.shift.slice(0, 255),
-      StartTime: row.startTime.slice(0, 255),
-      Driver: row.driver.slice(0, 255),
-      SentTo: row.sentTo.slice(0, 255),
-      Status: row.status,
+      [col.ShiftDate]: `${row.shiftDate}T00:00:00Z`,
+      [col.Shift]: row.shift.slice(0, 255),
+      [col.StartTime]: row.startTime.slice(0, 255),
+      [col.Driver]: row.driver.slice(0, 255),
+      [col.SentTo]: row.sentTo.slice(0, 255),
+      [col.Status]: row.status,
       // Single line of text holds 255 characters at most.
-      Message: row.message.slice(0, 255),
-      SentAt: new Date(row.sentAt).toISOString(),
+      [col.Message]: row.message.slice(0, 255),
+      [col.SentAt]: new Date(row.sentAt).toISOString(),
     },
   });
 }
@@ -386,16 +426,12 @@ export async function checkDutyLists(): Promise<{ problems: DutyCheckProblem[]; 
     }
     const cols = await graphGet<{ value: GraphColumn[] }>(`${base}/lists/${encodeURIComponent(id)}/columns`, token);
     const byName = new Map((cols.value || []).map((c) => [c.name, c]));
+    const codeNames = pickColumnNames(cols.value || [], EXPECTED[key].map((e) => e.name));
     for (const exp of EXPECTED[key]) {
-      const col = byName.get(exp.name);
+      const code = codeNames[exp.name];
+      const col = code ? byName.get(code) : undefined;
       if (!col) {
-        const sameDisplay = (cols.value || []).find((c) => asString(c.displayName).toLowerCase() === exp.name.toLowerCase());
-        problems.push({
-          list: listName,
-          message: sameDisplay
-            ? `Column "${exp.name}" exists, but its hidden name is "${sameDisplay.name}". Delete it and create it again typed exactly "${exp.name}".`
-            : `Column "${exp.name}" is missing (${exp.why}).`,
-        });
+        problems.push({ list: listName, message: `Column "${exp.name}" is missing (${exp.why}).` });
         continue;
       }
       const kind = (['text', 'number', 'boolean', 'lookup', 'dateTime'] as const).find((k) => col[k] != null);
