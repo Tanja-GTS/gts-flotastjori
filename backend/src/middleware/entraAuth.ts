@@ -129,7 +129,9 @@ export function entraAuth(): RequestHandler {
         oid: payload.oid,
         tid: payload.tid,
         name: payload.name,
-        preferred_username: payload.preferred_username,
+        // v2 tokens carry the sign-in email as preferred_username; v1 tokens
+        // (the default for an API registration) as upn / unique_name.
+        preferred_username: payload.preferred_username || payload.upn || payload.email || payload.unique_name,
         scp: payload.scp,
         roles: payload.roles,
       };

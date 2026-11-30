@@ -188,6 +188,7 @@ export async function getDutySchedule(_req: Request, res: Response) {
     res.json({
       ok: true,
       canEdit: canEditDuty(res, managers),
+      signedInAs: signedInEmail(res) || null,
       rotationSet: startMs != null,
       managers: rotationManagers(managers).map((m) => ({ id: m.id, name: m.name })),
       onDuty: onDuty ? { name: onDuty.manager.name, until: iso(onDuty.to), source: onDuty.source } : null,

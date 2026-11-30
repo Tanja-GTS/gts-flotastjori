@@ -145,7 +145,12 @@ export default function Duty() {
         </Button>
       </Group>
 
-      {data && !canEdit && <p className="dutyPage__hint">{t('duty.readOnly')}</p>}
+      {data && !canEdit && (
+        <p className="dutyPage__hint">
+          {t('duty.readOnly')}{' '}
+          {data.signedInAs ? t('duty.signedInAs', { email: data.signedInAs }) : t('duty.notRecognised')}
+        </p>
+      )}
 
       {note && (
         <div className="driversSavedNote" role="status">
