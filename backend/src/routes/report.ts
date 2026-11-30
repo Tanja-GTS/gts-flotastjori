@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { listHydratedShifts, type HydratedShiftDto } from '../services/shiftInstancesService';
 import { optionalEnv } from '../utils/env';
+import { sendViaBrevo } from '../services/brevoMail';
 
 export const reportRouter = Router();
 
@@ -129,35 +130,6 @@ function buildHtml(today: string, tomorrow: string, todayShifts: HydratedShiftDt
   <p style="color:#aaa;font-size:12px;margin-top:36px">Fleet Scheduler — automated daily report</p>
 </div>
 </body></html>`;
-}
-
-async function sendViaBrevo(params: {
-  apiKey: string;
-  fromEmail: string;
-  fromName: string;
-  to: string;
-  subject: string;
-  html: string;
-}): Promise<void> {
-  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: {
-      'api-key': params.apiKey,
-      'Content-Type': 'application/json',
-      accept: 'application/json',
-    },
-    body: JSON.stringify({
-      sender: { email: params.fromEmail, name: params.fromName },
-      to: [{ email: params.to }],
-      subject: params.subject,
-      htmlContent: params.html,
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`Brevo ${res.status}: ${body}`);
-  }
 }
 
 async function sendViaMailerSend(params: {

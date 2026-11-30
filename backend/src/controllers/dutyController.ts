@@ -73,6 +73,7 @@ export async function getDutyCheck(_req: Request, res: Response) {
         rotationStart: iso(startMs),
         rotationFirst: rotationFirst() || null,
         senderMailboxSet: settings.senderSet,
+        sender: settings.sender,
         timonSet: settings.timonSet,
       },
       run: alertRunState(),

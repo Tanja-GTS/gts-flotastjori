@@ -95,7 +95,7 @@ export default function DutyCheck() {
             {' · on duty that week: '}{s.rotationFirst || 'Order 1'}
             {check.rotationFirstFound === false && ' – not found in DutyManagers (check DUTY_ROTATION_FIRST)'}
           </Ok>
-          <Ok good={s.senderMailboxSet}>Sending mailbox set (MAIL_SENDER_UPN)</Ok>
+          <Ok good={s.senderMailboxSet}>Sends from: {s.sender || 'not set'}</Ok>
           <Ok good={s.timonSet}>Tímon connected</Ok>
           <Ok good={problems.length === 0}>SharePoint lists {problems.length === 0 ? 'look right' : 'need fixing:'}</Ok>
           {problems.map((p, i) => (

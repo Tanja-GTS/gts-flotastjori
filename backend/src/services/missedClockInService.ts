@@ -25,6 +25,7 @@ import {
   writeAlertLog,
 } from './dutyService';
 import { sendConfirmationEmail } from './mailService';
+import { brevoApiKey, sendViaBrevo } from './brevoMail';
 import {
   fetchTimonArrdeps,
   fetchTimonPeople,
@@ -50,6 +51,30 @@ function numEnv(name: string, fallback: number): number {
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
+// Alerts go out through Brevo from the app's own address. Without a Brevo key
+// they fall back to the Microsoft mailbox (MAIL_SENDER_UPN).
+function alertSender(): string {
+  return brevoApiKey()
+    ? `${optionalEnv('DUTY_ALERTS_FROM_EMAIL', 'noreply@gts-fleet.app').trim()} (Brevo)`
+    : `${optionalEnv('MAIL_SENDER_UPN', '').trim() || 'not set'} (Microsoft)`;
+}
+
+async function sendAlertEmail(to: string, subject: string, html: string): Promise<void> {
+  const apiKey = brevoApiKey();
+  if (apiKey) {
+    await sendViaBrevo({
+      apiKey,
+      fromEmail: optionalEnv('DUTY_ALERTS_FROM_EMAIL', 'noreply@gts-fleet.app').trim(),
+      fromName: optionalEnv('DUTY_ALERTS_FROM_NAME', 'GTS Fleet').trim(),
+      to,
+      subject,
+      html,
+    });
+    return;
+  }
+  await sendConfirmationEmail({ to, subject, html });
+}
+
 export function alertSettings() {
   const testEmail = optionalEnv('DUTY_ALERTS_TEST_EMAIL', '').trim();
   const live = boolEnv('DUTY_ALERTS_LIVE');
@@ -62,7 +87,8 @@ export function alertSettings() {
     afterMinutes: numEnv('DUTY_ALERT_AFTER_MINUTES', 10),
     catchupMinutes: numEnv('DUTY_ALERT_CATCHUP_MINUTES', 30),
     workspace: dutyWorkspace(),
-    senderSet: Boolean(optionalEnv('MAIL_SENDER_UPN', '').trim()),
+    senderSet: Boolean(brevoApiKey() || optionalEnv('MAIL_SENDER_UPN', '').trim()),
+    sender: alertSender(),
     timonSet: timonTokenConfigured(),
   };
 }
@@ -372,7 +398,7 @@ async function sendOne(check: ShiftCheck, phone: string, now: number): Promise<v
   }
 
   const email = alertEmail({ check, phone, testNote: testNote || undefined });
-  await sendConfirmationEmail({ to, subject: email.subject, html: email.html });
+  await sendAlertEmail(to, email.subject, email.html);
 
   runState.sentKeys?.add(check.key);
   runState.lastSent.push({ at: now, key: check.key, to: settings.testMode ? 'TEST' : dutyName, status: 'sent' });
@@ -491,6 +517,6 @@ export async function sendSampleAlert(): Promise<string> {
     phone: '+354 000 0000',
     testNote: `SAMPLE – made-up driver. Right now the manager on duty is ${onDuty ? `${onDuty.manager.name} (${onDuty.manager.email || 'no email'})` : 'not found'}.`,
   });
-  await sendConfirmationEmail({ to: settings.testEmail, subject: email.subject, html: email.html });
+  await sendAlertEmail(settings.testEmail, email.subject, email.html);
   return settings.testEmail;
 }
