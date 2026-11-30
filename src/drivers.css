@@ -79,3 +79,44 @@
 .busesRow--editing td {
   background: #f4f8ff;
 }
+
+/* Manager on duty page */
+.dutyPage__now {
+  margin: 0 0 16px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #151922;
+}
+.dutyPage__hint {
+  margin: 8px 0 16px 0;
+  font-size: 13px;
+  color: #6d7076;
+}
+.dutyPage__section {
+  margin: 24px 0 8px 0;
+  color: #151922;
+}
+.dutyPage__weekCell {
+  white-space: nowrap;
+}
+.dutyPage__changed {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ae5609;
+}
+.dutyPage__segments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.7;
+}
+.dutyPage__segTime {
+  font-size: 13px;
+  color: #6d7076;
+}
+@media (max-width: 768px) {
+  .dutyPage {
+    padding: 16px;
+  }
+}

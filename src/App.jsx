@@ -9,6 +9,7 @@ import Buses from './Buses';
 import Drivers from './Drivers';
 import Timetables from './Timetables';
 import DutyCheck from './DutyCheck';
+import Duty from './Duty';
 import { fetchBuses, fetchDrivers, fetchShifts, fetchWorkspaces, generateShifts } from './data/backendApi';
 import { useI18n } from './i18n';
 import { isMsalConfigured } from './auth/msal';
@@ -559,6 +560,7 @@ export default function App() {
         />
         <Route path="/print-day" element={<PrintDay shifts={shifts} workspaceId={workspaceId} />} />
         {/* Test page for the missed clock-in alerts; not in the menu. */}
+        <Route path="/duty" element={<Duty />} />
         <Route path="/duty-check" element={<DutyCheck />} />
       </Routes>
     </ErrorBoundary>

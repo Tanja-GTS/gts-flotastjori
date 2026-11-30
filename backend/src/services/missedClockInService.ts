@@ -491,7 +491,13 @@ export function startMissedClockInAlerts(): void {
       `alert ${settings.afterMinutes} min after start, workspace=${settings.workspace}`
   );
   setTimeout(() => void runMissedClockInCheck(), 15_000);
-  setInterval(() => void runMissedClockInCheck(), 60_000);
+  // Then 2 seconds past every whole minute, so an alert due at 14:10 goes out
+  // at 14:10:02 (plus the time Tímon takes to answer).
+  const tick = () => {
+    void runMissedClockInCheck();
+    setTimeout(tick, 60_000 - (Date.now() % 60_000) + 2_000);
+  };
+  setTimeout(tick, 60_000 - (Date.now() % 60_000) + 2_000);
 }
 
 // Send one made-up alert to the test address, to check delivery and looks.

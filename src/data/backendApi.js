@@ -299,3 +299,25 @@ export async function fetchDutyPreview() {
 export async function sendDutyTestEmail() {
   return fetchJson(`${getBaseUrl()}/api/duty/test-email`, { method: 'POST' });
 }
+
+// The "Manager on duty" page and the info line in the header.
+export async function fetchDutyNow() {
+  return fetchJson(`${getBaseUrl()}/api/duty/now`);
+}
+
+export async function fetchDutySchedule() {
+  return fetchJson(`${getBaseUrl()}/api/duty/schedule`);
+}
+
+// { managerId, start, end, note }; start/end as "YYYY-MM-DDTHH:mm" (Iceland time = UTC).
+export async function createDutyChange(change) {
+  return fetchJson(`${getBaseUrl()}/api/duty/changes`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(change),
+  });
+}
+
+export async function deleteDutyChange(id) {
+  return fetchJson(`${getBaseUrl()}/api/duty/changes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}

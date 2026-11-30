@@ -12,6 +12,7 @@ import { assignDriverAndEmail, assignDriverOnly, assignWeekAndEmail, assignWeekO
 import { notifications } from '@mantine/notifications';
 import { useI18n } from './i18n';
 import NotificationsBell from './NotificationsBell';
+import DutyInfoLine from './DutyInfoLine';
 import { clockTimeOnShiftDay, clockWhen } from './domain/clockFormat';
 
 const fallbackDrivers = ['Ahmed', 'Jon', 'Maria', 'Sara'].map((name) => ({ value: name, label: name, name }));
@@ -900,7 +901,9 @@ export default function Timeline({
             </button>
           </div>
 
-          <div className="appHeader__spacer" />
+          <div className="appHeader__spacer appHeader__spacer--duty">
+            {!isMobile && <DutyInfoLine />}
+          </div>
 
           <div className="appHeader__right">
             <div className="appHeader__separator" aria-hidden="true" />
@@ -943,6 +946,9 @@ export default function Timeline({
                   </Menu.Item>
                   <Menu.Item onClick={() => navigate('/timetables')}>
                     {t('nav.timetables')}
+                  </Menu.Item>
+                  <Menu.Item onClick={() => navigate('/duty')}>
+                    {t('nav.duty')}
                   </Menu.Item>
                   <Menu.Item
                     component="a"
@@ -1022,6 +1028,17 @@ export default function Timeline({
             }}
           >
             {t('nav.timetables')}
+          </button>
+
+          <button
+            type="button"
+            className="mobileMenu__item"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              navigate('/duty');
+            }}
+          >
+            {t('nav.duty')}
           </button>
 
           <button

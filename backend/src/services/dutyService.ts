@@ -14,7 +14,7 @@
 // Iceland is UTC all year, so every time here is plain UTC.
 
 import { getGraphAppToken } from './graphAuth';
-import { graphGet, graphPost } from './graphClient';
+import { graphDelete, graphGet, graphPost } from './graphClient';
 import { getGraphConfig } from './msListsConfig';
 import { cacheGetOrSet, cacheInvalidatePrefix } from './simpleCache';
 import { optionalEnv } from '../utils/env';
@@ -172,6 +172,40 @@ export function nextDutyStart(
   return null;
 }
 
+export type DutySegment = { from: number; to: number; managerId: string | null; source: OnDuty['source'] | null };
+export type DutyWeek = { from: number; to: number; rotationManagerId: string | null; segments: DutySegment[] };
+
+// The duty weeks from the current one on, with who is on duty in each part of
+// the week once changes are applied. A week with no change has one segment.
+export function dutySchedule(
+  now: number,
+  weeks: number,
+  managers: DutyManager[],
+  changes: DutyChange[],
+  startMs: number | null
+): DutyWeek[] {
+  if (startMs == null) return [];
+  const out: DutyWeek[] = [];
+  const firstFrom = startMs + Math.floor((now - startMs) / WEEK_MS) * WEEK_MS;
+  for (let i = 0; i < weeks; i += 1) {
+    const from = firstFrom + i * WEEK_MS;
+    const to = from + WEEK_MS;
+    const points = new Set<number>([from]);
+    for (const c of changes) for (const p of [c.start, c.end]) if (p > from && p < to) points.add(p);
+    const sorted = Array.from(points).sort((a, b) => a - b);
+    const segments: DutySegment[] = [];
+    sorted.forEach((p, idx) => {
+      const who = whoIsOnDuty(p, managers, changes, startMs);
+      const seg = { from: p, to: sorted[idx + 1] ?? to, managerId: who?.manager.id ?? null, source: who?.source ?? null };
+      const prev = segments[segments.length - 1];
+      if (prev && prev.managerId === seg.managerId && prev.source === seg.source) prev.to = seg.to;
+      else segments.push(seg);
+    });
+    out.push({ from, to, rotationManagerId: rotationAt(from, managers, startMs)?.manager.id ?? null, segments });
+  }
+  return out;
+}
+
 // "8123456" / "812 3456" -> "+3548123456". Numbers with a country code are kept.
 export function toInternationalPhone(raw: unknown): string {
   const s = asString(raw).replace(/[\s\-().]/g, '');
@@ -327,6 +361,30 @@ export async function loadChanges(opts: { fresh?: boolean } = {}): Promise<DutyC
 export async function getOnDuty(at = Date.now()): Promise<OnDuty | null> {
   const [managers, changes] = await Promise.all([loadManagers(), loadChanges()]);
   return whoIsOnDuty(at, managers, changes, rotationStartMs());
+}
+
+// Add or remove a row in DutyChanges (the managers' own changes to the rotation).
+export async function createChange(input: { managerId: string; start: number; end: number; note: string }): Promise<string> {
+  const { base, token } = await siteUrl();
+  const listId = await requireListId('changes');
+  const col = await columnNames('changes');
+  const created = await graphPost<{ id?: string }>(`${base}/lists/${encodeURIComponent(listId)}/items`, token, {
+    fields: {
+      Title: input.note.slice(0, 255),
+      [`${col.Manager}LookupId`]: String(input.managerId),
+      [col.Start]: new Date(input.start).toISOString(),
+      [col.End]: new Date(input.end).toISOString(),
+    },
+  });
+  cacheInvalidatePrefix('duty|changes');
+  return asString(created?.id);
+}
+
+export async function deleteChange(id: string): Promise<void> {
+  const { base, token } = await siteUrl();
+  const listId = await requireListId('changes');
+  await graphDelete(`${base}/lists/${encodeURIComponent(listId)}/items/${encodeURIComponent(id)}`, token);
+  cacheInvalidatePrefix('duty|changes');
 }
 
 // ---------------------------------------------------------------------------
