@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button, Group, Modal, Select, Table, Text, TextInput, Title } from '@mantine/core';
 import { useI18n } from './i18n';
 import { createDutyChange, deleteDutyChange, fetchDutySchedule } from './data/backendApi';
-import { DUTY_CHANGED_EVENT, formatDutyTime } from './dutyFormat';
+import { DUTY_CHANGED_EVENT, HANDOVER_TIME, formatDutyDay } from './dutyFormat';
 import './drivers.css';
 
 // "Manager on duty": who is on duty the next 8 weeks (the normal rota plus
@@ -11,14 +11,14 @@ import './drivers.css';
 // a change is a row in DutyChanges and wins over the rota while it lasts.
 // Iceland is UTC all year, so every time here is shown and entered as UTC.
 
-// "2026-12-04T16:00:00.000Z" -> "2026-12-04T16:00" for a datetime-local input.
-const toInput = (iso) => (iso ? String(iso).slice(0, 16) : '');
+// "2026-12-04T16:00:00.000Z" -> "2026-12-04" for a date input. Handover is always 16:00.
+const toInput = (iso) => (iso ? String(iso).slice(0, 10) : '');
 
 const EMPTY_FORM = { managerId: '', start: '', end: '', note: '' };
 
 export default function Duty() {
   const { t, locale } = useI18n();
-  const when = (iso) => formatDutyTime(iso, locale);
+  const when = (iso) => formatDutyDay(iso, locale);
 
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -84,7 +84,11 @@ export default function Duty() {
     setSaving(true);
     setFormError('');
     try {
-      await createDutyChange(form);
+      await createDutyChange({
+        ...form,
+        start: `${form.start}T${HANDOVER_TIME}`,
+        end: `${form.end}T${HANDOVER_TIME}`,
+      });
       setForm(null);
       await afterChange(t('duty.add.saved'));
     } catch (e) {
@@ -291,13 +295,8 @@ export default function Duty() {
               allowDeselect={false}
               comboboxProps={{ withinPortal: true }}
             />
-            <TextInput
-              type="datetime-local"
-              label={t('duty.add.from')}
-              value={form.start}
-              onChange={setField('start')}
-            />
-            <TextInput type="datetime-local" label={t('duty.add.to')} value={form.end} onChange={setField('end')} />
+            <TextInput type="date" label={t('duty.add.from')} value={form.start} onChange={setField('start')} />
+            <TextInput type="date" label={t('duty.add.to')} value={form.end} onChange={setField('end')} />
             <TextInput
               label={t('duty.add.note')}
               placeholder={t('duty.add.notePlaceholder')}

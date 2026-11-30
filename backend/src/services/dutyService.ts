@@ -5,9 +5,11 @@
 //   DutyChanges   - exceptions only: Manager (lookup), Start, End, Title (a note)
 //   DutyAlertLog  - written by missedClockInService (one row per alert sent)
 //
-// Normal weeks are never typed in. The rotation is worked out from Order
-// (1, 2, 3 ...) and DUTY_ROTATION_START, the moment Order 1's first week
-// begins (e.g. 2026-11-27T16:00 = a Friday 16:00 handover). Each turn is one
+// Normal weeks are never typed in. The rotation is worked out from Order and
+// DUTY_ROTATION_START (e.g. 2026-11-27T16:00 = a Friday 16:00 handover). The
+// turn passes DOWN the Order numbers (3 -> 2 -> 1 -> 3 ...): that is the south
+// managers' real order with their list as it is (Hnikarr 3, Jan 2,
+// Sigtryggur 1), decided 2026-11-30. Each turn is one
 // week. A row in DutyChanges always wins over the rotation; if two changes
 // overlap, the shorter one wins (the more specific one).
 //
@@ -103,13 +105,14 @@ export function rotationManagers(managers: DutyManager[], workspace = dutyWorksp
 }
 
 // Who is on duty in the week starting at DUTY_ROTATION_START: a name or email
-// from DutyManagers (DUTY_ROTATION_FIRST). Empty = the manager with the lowest Order.
+// from DutyManagers (DUTY_ROTATION_FIRST). Empty = the manager with the highest Order.
 export function rotationFirst(): string {
   return optionalEnv('DUTY_ROTATION_FIRST', '').trim().toLowerCase();
 }
 
 function rotationAt(at: number, managers: DutyManager[], startMs: number | null, first = rotationFirst()): OnDuty | null {
-  const turn = rotationManagers(managers);
+  // The turn passes down the Order numbers: 3, then 2, then 1, then 3 again.
+  const turn = rotationManagers(managers).slice().reverse();
   if (!turn.length || startMs == null) return null;
   const offset = Math.max(0, first ? turn.findIndex((m) => m.name.toLowerCase() === first || m.email === first) : 0);
   const week = Math.floor((at - startMs) / WEEK_MS);
