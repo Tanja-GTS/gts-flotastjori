@@ -321,3 +321,20 @@ export async function createDutyChange(change) {
 export async function deleteDutyChange(id) {
   return fetchJson(`${getBaseUrl()}/api/duty/changes/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
+
+// "Bókanir": read-only booking lookup (see backend/src/routes/bokanir.ts).
+export async function fetchBookings(filters = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(filters).forEach(([k, v]) => {
+    if (v != null && String(v).trim() !== '') qs.set(k, String(v).trim());
+  });
+  return fetchJson(`${getBaseUrl()}/api/bokanir?${qs.toString()}`);
+}
+
+export async function fetchBooking(id) {
+  return fetchJson(`${getBaseUrl()}/api/bokanir/${encodeURIComponent(id)}`);
+}
+
+export async function fetchBookingLists() {
+  return fetchJson(`${getBaseUrl()}/api/bokanir/listar`);
+}

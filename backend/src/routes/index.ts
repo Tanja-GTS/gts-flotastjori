@@ -10,6 +10,7 @@ import { workspacesRouter } from './workspaces';
 import { reportRouter } from './report';
 import { timetablesRouter } from './timetables';
 import { dutyRouter } from './duty';
+import { bokanirRouter } from './bokanir';
 
 export const apiRouter = Router();
 
@@ -27,6 +28,7 @@ apiRouter.use('/workspaces', workspacesRouter);
 apiRouter.use('/report', reportRouter);
 apiRouter.use('/timetables', timetablesRouter);
 apiRouter.use('/duty', dutyRouter);
+apiRouter.use('/bokanir', bokanirRouter);
 
 function boolEnv(name: string): boolean {
   const raw = String(process.env[name] || '').trim().toLowerCase();
