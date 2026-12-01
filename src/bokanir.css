@@ -56,12 +56,15 @@
 }
 
 /* Result cards */
+/* One card per row on every screen: easier to scan down the list. */
 .bokanirList {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: 1fr;
   gap: 12px;
+  max-width: 980px;
 }
 .bokanirList__more {
+  max-width: 980px;
   display: flex;
   justify-content: center;
   margin: 16px 0 32px 0;
@@ -395,4 +398,10 @@
   .bokunCard {
     transition: none;
   }
+}
+
+/* "Fleiri síur" on the phone, above Hreinsa / Leita */
+.bokanirFilters__toggle {
+  width: 100%;
+  margin-top: 8px;
 }

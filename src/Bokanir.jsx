@@ -21,7 +21,16 @@ const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 // Opening view (decision D1): trips running today and the next 7 days.
 function defaultFilters() {
   const today = Date.now();
-  return { nr: '', vidId: null, bilstjoriId: null, guideId: null, bilId: null, tegund: 'allt', fra: isoDay(today), til: isoDay(today + 7 * DAY_MS) };
+  return {
+    nr: '',
+    vidId: null,
+    bilstjoriId: null,
+    guideId: null,
+    bilId: null,
+    tegund: 'allt',
+    fra: isoDay(today),
+    til: isoDay(today + 7 * DAY_MS),
+  };
 }
 
 // "555 0101" -> "+3545550101" for the tel: link; foreign numbers stay as typed.
@@ -118,7 +127,9 @@ function Field({ label, children, wide }) {
 function Section({ title, children }) {
   // Hide a section when none of its fields has a value.
   const items = (Array.isArray(children) ? children : [children]).flat().filter(Boolean);
-  const hasContent = items.some((c) => c && (c.props?.children != null && c.props.children !== '' && c.props.children !== false));
+  const hasContent = items.some(
+    (c) => c && c.props?.children != null && c.props.children !== '' && c.props.children !== false,
+  );
   if (!hasContent) return null;
   return (
     <section className="bokun__section">
@@ -146,7 +157,12 @@ function Person({ name, phone }) {
 function BookingDetail({ b }) {
   const { t, lang } = useI18n();
   const f = (k) => t(`bookings.fields.${k}`);
-  const needs = [b.wc && f('wc'), b.fjorhjoladrif && f('fourByFour'), b.hjolastoll && f('wheelchair'), b.kerra && f('trailer')].filter(Boolean);
+  const needs = [
+    b.wc && f('wc'),
+    b.fjorhjoladrif && f('fourByFour'),
+    b.hjolastoll && f('wheelchair'),
+    b.kerra && f('trailer'),
+  ].filter(Boolean);
 
   return (
     <div className="bokun">
@@ -161,7 +177,9 @@ function BookingDetail({ b }) {
       </header>
 
       <Section title={t('bookings.sections.trip')}>
-        <Field label={f('group')} wide>{b.hopnafn}</Field>
+        <Field label={f('group')} wide>
+          {b.hopnafn}
+        </Field>
         <Field label={f('pax')}>{b.pax}</Field>
         <Field label={f('branch')}>{b.deild}</Field>
         <Field label={f('days')}>{b.fjoldiDaga ? plural(t, lang, 'bookings.days', b.fjoldiDaga) : null}</Field>
@@ -169,10 +187,16 @@ function BookingDetail({ b }) {
 
       <Section title={t('bookings.sections.carDriver')}>
         <Field label={f('car')}>{b.bill}</Field>
-        <Field label={f('driver')}>{b.bilstjori ? <Person name={b.bilstjori} phone={b.bilstjoriSimi} /> : t('bookings.noDriver')}</Field>
-        <Field label={f('driverType')}>{b.bilstjoriTegund ? (b.bilstjoriTegund === 'Ytri' ? f('external') : f('gts')) : null}</Field>
+        <Field label={f('driver')}>
+          {b.bilstjori ? <Person name={b.bilstjori} phone={b.bilstjoriSimi} /> : t('bookings.noDriver')}
+        </Field>
+        <Field label={f('driverType')}>
+          {b.bilstjoriTegund ? (b.bilstjoriTegund === 'Ytri' ? f('external') : f('gts')) : null}
+        </Field>
         <Field label={f('driverConfirmed')}>{b.bilstjori ? (b.bilstjoriStadfestur ? f('yes') : f('no')) : null}</Field>
-        <Field label={f('guide')}>{b.leidsogumadur ? <Person name={b.leidsogumadur} phone={b.leidsogumadurSimi} /> : null}</Field>
+        <Field label={f('guide')}>
+          {b.leidsogumadur ? <Person name={b.leidsogumadur} phone={b.leidsogumadurSimi} /> : null}
+        </Field>
       </Section>
 
       {needs.length > 0 && (
@@ -196,8 +220,12 @@ function BookingDetail({ b }) {
       </Section>
 
       <Section title={t('bookings.sections.contacts')}>
-        <Field label={f('tourLeader')}>{b.tourLeader || b.tourLeaderSimi ? <Person name={b.tourLeader || '–'} phone={b.tourLeaderSimi} /> : null}</Field>
-        <Field label={f('contact')}>{b.tengilidur ? <Person name={b.tengilidur} phone={b.tengilidurSimi} /> : null}</Field>
+        <Field label={f('tourLeader')}>
+          {b.tourLeader || b.tourLeaderSimi ? <Person name={b.tourLeader || '–'} phone={b.tourLeaderSimi} /> : null}
+        </Field>
+        <Field label={f('contact')}>
+          {b.tengilidur ? <Person name={b.tengilidur} phone={b.tengilidurSimi} /> : null}
+        </Field>
         <Field label={f('orderedBy')}>{b.pantadAf ? <Person name={b.pantadAf} phone={b.pantadAfSimi} /> : null}</Field>
       </Section>
 
@@ -215,8 +243,12 @@ function BookingDetail({ b }) {
               <dl className="bokun__fields">
                 <Field label={f('meet')}>{d.maetingKl}</Field>
                 <Field label={f('end')}>{d.lok}</Field>
-                <Field label={f('meetPlace')} wide>{d.maetingastadur}</Field>
-                <Field label={f('places')} wide>{d.stadir}</Field>
+                <Field label={f('meetPlace')} wide>
+                  {d.maetingastadur}
+                </Field>
+                <Field label={f('places')} wide>
+                  {d.stadir}
+                </Field>
                 <Field label={f('estKm')}>{d.estKm}</Field>
                 <Field label={f('activity')}>{d.afthreying}</Field>
               </dl>
@@ -253,7 +285,10 @@ export default function Bokanir() {
   const [searchParams, setSearchParams] = useSearchParams();
   const openId = searchParams.get('bokun');
 
+  // `filters` is what is typed in the boxes; `applied` is what the list shows.
+  // The list only changes when Leita (or Enter) or Hreinsa is pressed.
   const [filters, setFilters] = useState(defaultFilters);
+  const [applied, setApplied] = useState(filters);
   const [moreOpen, setMoreOpen] = useState(false);
   const [lists, setLists] = useState(null);
 
@@ -277,36 +312,33 @@ export default function Bokanir() {
   // A booking number on its own finds that booking wherever it is.
   const query = useCallback(
     (skip) => {
-      const nr = String(filters.nr || '').trim();
+      const nr = String(applied.nr || '').trim();
       if (nr) return { nr, skip };
-      const { vidId, bilstjoriId, guideId, bilId, tegund, fra, til } = filters;
+      const { vidId, bilstjoriId, guideId, bilId, tegund, fra, til } = applied;
       return { vidId, bilstjoriId, guideId, bilId, tegund, fra, til, skip };
     },
-    [filters]
+    [applied],
   );
 
-  // Search again whenever a filter changes (a short pause for typing).
+  // Run the search when the page opens and each time Leita / Hreinsa is pressed.
   useEffect(() => {
     const my = ++requestNo.current;
     setLoading(true);
     setError('');
-    const timer = setTimeout(() => {
-      fetchBookings(query(0))
-        .then((d) => {
-          if (my !== requestNo.current) return;
-          setRows(d.bokanir || []);
-          setTotal(d.heildarfjoldi || 0);
-          setDemo(Boolean(d.demo));
-        })
-        .catch((e) => {
-          if (my !== requestNo.current) return;
-          setRows([]);
-          setTotal(0);
-          setError(e instanceof Error ? e.message : String(e));
-        })
-        .finally(() => my === requestNo.current && setLoading(false));
-    }, 300);
-    return () => clearTimeout(timer);
+    fetchBookings(query(0))
+      .then((d) => {
+        if (my !== requestNo.current) return;
+        setRows(d.bokanir || []);
+        setTotal(d.heildarfjoldi || 0);
+        setDemo(Boolean(d.demo));
+      })
+      .catch((e) => {
+        if (my !== requestNo.current) return;
+        setRows([]);
+        setTotal(0);
+        setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => my === requestNo.current && setLoading(false));
   }, [query]);
 
   async function loadMore() {
@@ -358,8 +390,21 @@ export default function Bokanir() {
     setSearchParams(next, { replace: true });
   }
 
-  const set = (key) => (value) => setFilters((f) => ({ ...f, [key]: value?.target ? value.target.value : value }));
-  const clear = () => setFilters(defaultFilters());
+  const set = (key) => (value) =>
+    setFilters((f) => ({
+      ...f,
+      [key]: value?.target ? value.target.value : value,
+    }));
+  // A new object each time, so pressing Leita twice searches twice (fresh data).
+  const search = (e) => {
+    e?.preventDefault();
+    setApplied({ ...filters });
+  };
+  const clear = () => {
+    const d = defaultFilters();
+    setFilters(d);
+    setApplied(d);
+  };
   const options = (items) => (items || []).map((x) => ({ value: String(x.id), label: x.nafn }));
   const byNumber = Boolean(String(filters.nr || '').trim());
   const showMoreFilters = !isMobile || moreOpen;
@@ -405,63 +450,76 @@ export default function Bokanir() {
         </div>
       )}
 
-      <div className="bokanirFilters">
-        <TextInput
-          className="bokanirFilters__date"
-          type="date"
-          label={t('bookings.filters.from')}
-          value={filters.fra}
-          onChange={set('fra')}
-          disabled={byNumber}
-          size={inputSize}
-        />
-        <TextInput
-          className="bokanirFilters__date"
-          type="date"
-          label={t('bookings.filters.to')}
-          value={filters.til}
-          onChange={set('til')}
-          disabled={byNumber}
-          size={inputSize}
-        />
-        <div className="bokanirFilters__type">
-          <div className="bokanirFilters__label">{t('bookings.filters.type')}</div>
-          <SegmentedControl
-            fullWidth
-            value={filters.tegund}
-            onChange={set('tegund')}
+      <form className="bokanirSearch" onSubmit={search}>
+        <div className="bokanirFilters">
+          <TextInput
+            className="bokanirFilters__date"
+            type="date"
+            label={t('bookings.filters.from')}
+            value={filters.fra}
+            onChange={set('fra')}
             disabled={byNumber}
             size={inputSize}
-            data={['allt', 'hopferd', 'leiga'].map((v) => ({ value: v, label: t(`bookings.type.${v}`) }))}
           />
+          <TextInput
+            className="bokanirFilters__date"
+            type="date"
+            label={t('bookings.filters.to')}
+            value={filters.til}
+            onChange={set('til')}
+            disabled={byNumber}
+            size={inputSize}
+          />
+          <div className="bokanirFilters__type">
+            <div className="bokanirFilters__label">{t('bookings.filters.type')}</div>
+            <SegmentedControl
+              fullWidth
+              value={filters.tegund}
+              onChange={set('tegund')}
+              disabled={byNumber}
+              size={inputSize}
+              data={['allt', 'hopferd', 'leiga'].map((v) => ({
+                value: v,
+                label: t(`bookings.type.${v}`),
+              }))}
+            />
+          </div>
+          <TextInput
+            label={t('bookings.filters.number')}
+            inputMode="numeric"
+            value={filters.nr}
+            onChange={(e) => set('nr')(e.target.value.replace(/\D/g, ''))}
+            size={inputSize}
+          />
+          {showMoreFilters && (
+            <>
+              {pick('vidId', t('bookings.filters.customer'), lists?.vidskiptavinir)}
+              {pick('bilstjoriId', t('bookings.filters.driver'), lists?.bilstjorar)}
+              {pick('guideId', t('bookings.filters.guide'), lists?.leidsogumenn)}
+              {pick('bilId', t('bookings.filters.car'), lists?.bilar)}
+            </>
+          )}
         </div>
-        <TextInput
-          label={t('bookings.filters.number')}
-          inputMode="numeric"
-          value={filters.nr}
-          onChange={(e) => set('nr')(e.target.value.replace(/\D/g, ''))}
-          size={inputSize}
-        />
-        {showMoreFilters && (
-          <>
-            {pick('vidId', t('bookings.filters.customer'), lists?.vidskiptavinir)}
-            {pick('bilstjoriId', t('bookings.filters.driver'), lists?.bilstjorar)}
-            {pick('guideId', t('bookings.filters.guide'), lists?.leidsogumenn)}
-            {pick('bilId', t('bookings.filters.car'), lists?.bilar)}
-          </>
-        )}
-      </div>
 
-      <div className="bokanirFilters__actions">
         {isMobile && (
-          <Button variant="subtle" size={inputSize} onClick={() => setMoreOpen((o) => !o)}>
+          <Button
+            className="bokanirFilters__toggle"
+            variant="subtle"
+            size={inputSize}
+            onClick={() => setMoreOpen((o) => !o)}
+          >
             {moreOpen ? t('bookings.filters.fewer') : t('bookings.filters.more')}
           </Button>
         )}
-        <Button variant="default" size={inputSize} onClick={clear}>
-          {t('bookings.filters.clear')}
-        </Button>
-      </div>
+        <div className="bokanirFilters__actions">
+          <Button type="button" variant="default" size={inputSize} onClick={clear}>
+            {t('bookings.filters.clear')}
+          </Button>
+          <Button type="submit" size={inputSize} loading={loading}>
+            {t('bookings.filters.search')}
+          </Button>
+        </div>
+      </form>
       {byNumber && <p className="bokanir__hint">{t('bookings.filters.numberHint')}</p>}
 
       {error && (
@@ -505,7 +563,11 @@ export default function Bokanir() {
         size={isMobile ? '100%' : 560}
         title={<span className="bokun__title">{t('bookings.bookingNo', { id: openId || '' })}</span>}
         closeButtonProps={{ 'aria-label': t('bookings.close'), size: 'lg' }}
-        classNames={{ content: 'bokunDrawer', header: 'bokunDrawer__header', body: 'bokunDrawer__body' }}
+        classNames={{
+          content: 'bokunDrawer',
+          header: 'bokunDrawer__header',
+          body: 'bokunDrawer__body',
+        }}
       >
         {detailError && (
           <div role="alert" className="busesNotice busesNotice--error">
