@@ -96,7 +96,7 @@ export function sqlConfigured(): boolean {
 
 function sqlConfig(): sql.config {
   return {
-    server: optionalEnv('BOKANIR_SQL_SERVER', 'gts00bokanir.database.windows.net').trim(),
+    server: optionalEnv('BOKANIR_SQL_SERVER', 'bokanir.database.windows.net').trim(),
     database: optionalEnv('BOKANIR_SQL_DATABASE', 'Bokanir-08-26').trim(),
     user: optionalEnv('BOKANIR_SQL_USER', '').trim(),
     password: optionalEnv('BOKANIR_SQL_PASSWORD', ''),
