@@ -26,6 +26,8 @@ import {
 } from './dutyService';
 import { sendConfirmationEmail } from './mailService';
 import { brevoApiKey, sendViaBrevo } from './brevoMail';
+import { cacheGetOrSet } from './simpleCache';
+import { isHttpError } from '../utils/httpError';
 import {
   fetchTimonArrdeps,
   fetchTimonPeople,
@@ -280,15 +282,44 @@ ${params.testNote ? `<p style="margin:12px 0 0;padding:8px 10px;background:#FEF3
 // ---------------------------------------------------------------------------
 // Tímon
 
-async function loadDay(now: number): Promise<{ plans: ExternalShiftPlan[]; punches: Punch[] }> {
+// Tímon limits how often it may be asked (it answers 429 "too many requests").
+// The check runs every minute, so it must not ask Tímon every minute:
+// - the shift plan is reused for 10 minutes (it rarely changes within a day);
+// - clock-ins are only fetched when some shift has reached its alert time,
+//   and are shared for a minute with the clock badges on the cards.
+const PLANS_TTL_MS = 10 * MIN;
+const ARRDEPS_TTL_MS = 60_000;
+// After a 429, leave Tímon alone for this long.
+const TIMON_BACKOFF_MS = 10 * MIN;
+
+async function loadPlans(now: number): Promise<ExternalShiftPlan[]> {
   const today = isoDate(now);
   const yesterday = isoDate(now - 24 * 60 * MIN);
   const groups = timonGroupsForWorkspace(dutyWorkspace());
-  const [plans, arrdeps] = await Promise.all([
-    fetchTimonShiftPlans({ fromdate: yesterday, todate: today, groups }),
-    fetchTimonArrdeps({ fromdate: yesterday, todate: today }),
-  ]);
-  return { plans, punches: punchesFrom(arrdeps) };
+  return cacheGetOrSet<ExternalShiftPlan[]>({
+    key: `duty-alerts|plans|${yesterday}|${today}|${groups}`,
+    ttlMs: PLANS_TTL_MS,
+    factory: () => fetchTimonShiftPlans({ fromdate: yesterday, todate: today, groups }),
+    staleWhileRevalidate: false,
+  });
+}
+
+async function loadPunches(now: number): Promise<Punch[]> {
+  const today = isoDate(now);
+  const yesterday = isoDate(now - 24 * 60 * MIN);
+  // Same key as the clock badges (timonClockStatusService) for the same days.
+  const arrdeps = await cacheGetOrSet<ExternalArrdep[]>({
+    key: `timon-arrdeps|${yesterday}|${today}`,
+    ttlMs: ARRDEPS_TTL_MS,
+    factory: () => fetchTimonArrdeps({ fromdate: yesterday, todate: today }),
+    staleWhileRevalidate: false,
+  });
+  return punchesFrom(arrdeps);
+}
+
+async function loadDay(now: number): Promise<{ plans: ExternalShiftPlan[]; punches: Punch[] }> {
+  const [plans, punches] = await Promise.all([loadPlans(now), loadPunches(now)]);
+  return { plans, punches };
 }
 
 // Last look before sending: does Tímon say this person is at work right now?
@@ -364,6 +395,9 @@ export async function previewToday(now = Date.now()) {
 
 const runState = {
   running: false,
+  pausedUntil: 0,
+  // Shifts already seen clocked in: no need to ask Tímon about them again.
+  clockedIn: new Set<string>(),
   lastRunAt: null as number | null,
   lastError: '' as string,
   lastSent: [] as Array<{ at: number; key: string; to: string; status: string }>,
@@ -426,20 +460,31 @@ function errMsg(err: unknown): string {
 
 export async function runMissedClockInCheck(now = Date.now()): Promise<void> {
   const settings = alertSettings();
-  if (!settings.enabled || runState.running) return;
+  if (!settings.enabled || runState.running || now < runState.pausedUntil) return;
   runState.running = true;
   runState.lastRunAt = now;
   try {
     // Never send without knowing what was sent before (no repeats after a restart).
     if (!runState.sentKeys) runState.sentKeys = await loadAlertLogKeys();
 
-    const { plans, punches } = await loadDay(now);
-    const due = checkShifts({ plans, punches, now, afterMinutes: settings.afterMinutes }).filter(
-      (c) =>
-        c.status === 'missing' &&
-        now - c.startMs <= settings.catchupMinutes * MIN &&
-        !runState.sentKeys!.has(c.key)
+    const plans = await loadPlans(now);
+    const isDue = (c: ShiftCheck) =>
+      now - c.startMs <= settings.catchupMinutes * MIN && !runState.sentKeys!.has(c.key) && !runState.clockedIn.has(c.key);
+    // Without clock-ins every assigned shift past its alert time counts as
+    // "missing": if there are none, there is nothing to check this minute.
+    const candidates = checkShifts({ plans, punches: [], now, afterMinutes: settings.afterMinutes }).filter(
+      (c) => c.status === 'missing' && isDue(c)
     );
+    if (!candidates.length) {
+      runState.lastError = '';
+      return;
+    }
+
+    const punches = await loadPunches(now);
+    const checked = checkShifts({ plans, punches, now, afterMinutes: settings.afterMinutes });
+    for (const c of checked) if (c.status === 'clocked-in') runState.clockedIn.add(c.key);
+    if (runState.clockedIn.size > 5000) runState.clockedIn.clear();
+    const due = checked.filter((c) => c.status === 'missing' && isDue(c));
     if (!due.length) {
       runState.lastError = '';
       return;
@@ -477,6 +522,10 @@ export async function runMissedClockInCheck(now = Date.now()): Promise<void> {
   } catch (err) {
     // Tímon or SharePoint not answering: send nothing (no false alarms), try again next minute.
     runState.lastError = errMsg(err);
+    if (isHttpError(err) && err.status === 429) {
+      runState.pausedUntil = now + TIMON_BACKOFF_MS;
+      runState.lastError += ' (Tímon: too many requests, pausing 10 min)';
+    }
     console.warn(`[duty-alerts] check skipped: ${runState.lastError}`);
   } finally {
     runState.running = false;
