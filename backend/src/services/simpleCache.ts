@@ -62,6 +62,19 @@ function scheduleRefresh<T>(key: string, ttlMs: number, factory: () => Promise<T
   }, delay);
 }
 
+// Build a fresh value and swap it in, keeping the old one on show until the
+// new one is ready (nobody waits). For a planned reload, e.g. after the night
+// sync has written new assignments to SharePoint.
+export async function cacheRefreshNow<T>(params: { key: string; ttlMs: number; factory: () => Promise<T> }): Promise<T> {
+  const { key, ttlMs, factory } = params;
+  const value = await factory();
+  const old = store.get(key);
+  if (old?.refreshTimer) clearTimeout(old.refreshTimer);
+  store.set(key, { value, expiresAt: nowMs() + Math.max(0, ttlMs) } as CacheEntry<unknown>);
+  scheduleRefresh(key, ttlMs, factory);
+  return value;
+}
+
 export async function cacheGetOrSet<T>(params: {
   key: string;
   ttlMs: number;

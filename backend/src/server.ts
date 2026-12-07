@@ -13,7 +13,7 @@ import { apiRouter } from './routes';
 import { entraAuth } from './middleware/entraAuth';
 import { maintenanceGate } from './middleware/maintenance';
 import { confirmRouter } from './routes/confirm';
-import { warmShiftCache } from './controllers/shiftsController';
+import { reloadShiftCache, warmShiftCache } from './controllers/shiftsController';
 import { startMissedClockInAlerts } from './services/missedClockInService';
 
 const app = express();
@@ -142,45 +142,70 @@ const server = app.listen(port, host, () => {
   // Missed clock-in emails to the manager on duty (off unless DUTY_ALERTS_ENABLED=true).
   startMissedClockInAlerts();
 
-  // Warm the shift caches on startup so the first user request is fast.
-  // Runs in the background — does not block the server from accepting connections.
+  // Have the schedules ready before anyone opens them:
+  //  - right after every start (each publish starts with nothing ready), and
+  //  - every morning at WARMUP_DAILY_AT (default 04:30, Iceland = UTC), after
+  //    the 04:00 Tímon sync job, which runs separately and cannot tell this
+  //    server that assignments changed.
+  // Only WARMUP_WORKSPACES (default: south), this month and next.
+  // Turn off with STARTUP_WARMUP=false.
   const warmupEnabled = !['false', '0', 'no', 'off'].includes(
-    String(process.env.STARTUP_WARMUP ?? 'false').trim().toLowerCase()
+    String(process.env.STARTUP_WARMUP ?? 'true').trim().toLowerCase()
   );
   if (warmupEnabled) {
     const workspacesRaw = (process.env.WARMUP_WORKSPACES || 'south').trim();
     const workspaces = workspacesRaw.split(',').map((s) => s.trim()).filter(Boolean);
 
-    const now = new Date();
-    const months = [0, 1].map((offset) => {
-      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
-      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-    });
+    const warmPairs = () => {
+      const now = new Date();
+      const months = [0, 1].map((offset) => {
+        const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
+        return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      });
+      return workspaces.flatMap((ws) => months.map((m) => ({ ws, m })));
+    };
 
-    const pairs = workspaces.flatMap((ws) => months.map((m) => ({ ws, m })));
-    // eslint-disable-next-line no-console
-    console.log(`[startup] Warming ${pairs.length} shift caches...`);
-
-    // Sequential with a pause between each pair so Graph quota is never flooded.
-    // Shared caches (patterns, buses, drivers) are deduplicated across concurrent callers,
-    // so user requests that arrive during warmup don't launch duplicate Graph fetches.
-    (async () => {
+    // One at a time with a pause between, so Microsoft is never flooded.
+    // Shared lists (patterns, buses, drivers) are only fetched once even if a
+    // user opens a schedule at the same moment.
+    const runWarmup = async (label: string, load: (ws: string, m: string) => Promise<void>) => {
+      const pairs = warmPairs();
+      // eslint-disable-next-line no-console
+      console.log(`[${label}] preparing ${pairs.length} schedule(s)...`);
       let ok = 0;
       for (const { ws, m } of pairs) {
+        const t0 = Date.now();
         try {
-          await warmShiftCache(ws, m);
+          await load(ws, m);
           // eslint-disable-next-line no-console
-          console.log(`[startup] warmed ok: workspaceId=${ws}&month=${m}`);
+          console.log(`[${label}] ready: ${ws} ${m} (${Date.now() - t0}ms)`);
           ok += 1;
         } catch (err) {
           // eslint-disable-next-line no-console
-          console.warn(`[startup] warm failed: workspaceId=${ws}&month=${m} — ${err instanceof Error ? err.message : String(err)}`);
+          console.warn(`[${label}] failed: ${ws} ${m} — ${err instanceof Error ? err.message : String(err)}`);
         }
         await new Promise((resolve) => setTimeout(resolve, 5_000));
       }
       // eslint-disable-next-line no-console
-      console.log(`[startup] Cache warmup done: ${ok}/${pairs.length} succeeded`);
-    })();
+      console.log(`[${label}] done: ${ok}/${pairs.length}`);
+    };
+
+    void runWarmup('startup', warmShiftCache);
+
+    const dailyAt = /^(\d{1,2}):(\d{2})$/.exec(String(process.env.WARMUP_DAILY_AT || '04:30').trim());
+    if (dailyAt) {
+      const hh = Number(dailyAt[1]);
+      const mm = Number(dailyAt[2]);
+      const scheduleNext = () => {
+        const now = new Date();
+        let next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hh, mm);
+        if (next <= now.getTime()) next += 24 * 60 * 60 * 1000;
+        setTimeout(() => {
+          void runWarmup('morning', reloadShiftCache).finally(scheduleNext);
+        }, next - now.getTime());
+      };
+      scheduleNext();
+    }
   }
 });
 

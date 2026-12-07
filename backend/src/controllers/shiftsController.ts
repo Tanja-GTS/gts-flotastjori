@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { ensureShiftInstancesForMonth, listHydratedShifts } from '../services/shiftInstancesService';
-import { cacheGetOrSet, cacheInvalidatePrefix } from '../services/simpleCache';
+import { cacheGetOrSet, cacheInvalidatePrefix, cacheRefreshNow } from '../services/simpleCache';
 import { syncTimonShiftAssignments } from '../services/timonSyncService';
 import { listBuses } from '../services/busesService';
 import { listDrivers } from '../services/driversService';
@@ -58,6 +58,17 @@ function makeShiftsFactory(workspaceId: string | undefined, month: string | unde
 
 export async function warmShiftCache(workspaceId: string, month: string): Promise<void> {
   await getCachedShifts(workspaceId, month);
+}
+
+// Reload from SharePoint even if a ready copy exists (the old copy stays on
+// show until the new one is built). Used after the 04:00 Tímon sync, which runs
+// as its own Render job and cannot tell this server that assignments changed.
+export async function reloadShiftCache(workspaceId: string, month: string): Promise<void> {
+  await cacheRefreshNow({
+    key: `shifts|${workspaceId}|${month}`,
+    ttlMs: SHIFTS_TTL_MS,
+    factory: makeShiftsFactory(workspaceId, month),
+  });
 }
 
 // The exact shift list the schedule serves. Anything drawn on top of the cards
