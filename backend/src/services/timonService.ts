@@ -85,6 +85,41 @@ function timonAuthHeaders(): Record<string, string> {
   };
 }
 
+// Tímon limits how often it may be asked and answers 429 "too many requests".
+// After a 429, every Tímon call in this server waits (fails at once, without
+// asking Tímon) until the pause is over, so open screens polling every minute
+// don't keep the block going. Tímon's Retry-After is used when it sends one.
+const TIMON_PAUSE_DEFAULT_MS = 5 * 60_000;
+let timonPausedUntil = 0;
+
+export function timonPausedUntilMs(): number {
+  return timonPausedUntil;
+}
+
+async function timonGet(url: string, what: string, code: string): Promise<unknown> {
+  const now = Date.now();
+  if (now < timonPausedUntil) {
+    const mins = Math.ceil((timonPausedUntil - now) / 60_000);
+    throw new HttpError(429, `Tímon ${what} request failed: 429 (paused, trying again in ${mins} min)`, { code });
+  }
+  const res = await fetch(url, { method: 'GET', headers: timonAuthHeaders() });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    if (res.status === 429) {
+      const retryAfterS = Number(res.headers.get('retry-after'));
+      const pauseMs = Number.isFinite(retryAfterS) && retryAfterS > 0 ? retryAfterS * 1000 : TIMON_PAUSE_DEFAULT_MS;
+      timonPausedUntil = Date.now() + Math.min(pauseMs, 60 * 60_000);
+      // eslint-disable-next-line no-console
+      console.warn(
+        `[timon] 429 on ${what}; pausing all Tímon calls for ${Math.round(pauseMs / 1000)}s` +
+          ` (retry-after=${res.headers.get('retry-after') ?? 'none'}) ${text.slice(0, 300)}`
+      );
+    }
+    throw new HttpError(res.status, `Tímon ${what} request failed: ${res.status}`, { code, details: text });
+  }
+  return res.json();
+}
+
 function buildShiftplanUrl(params: {
   fromdate?: string;
   todate?: string;
@@ -106,20 +141,7 @@ export async function fetchTimonShiftPlans(params: {
   groups?: string;
   ssns?: string;
 }): Promise<ExternalShiftPlan[]> {
-  const res = await fetch(buildShiftplanUrl(params), {
-    method: 'GET',
-    headers: timonAuthHeaders(),
-  });
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new HttpError(res.status, `Tímon shiftplan request failed: ${res.status}`, {
-      code: 'timon_shiftplan_failed',
-      details: text,
-    });
-  }
-
-  const data = (await res.json()) as unknown;
+  const data = await timonGet(buildShiftplanUrl(params), 'shiftplan', 'timon_shiftplan_failed');
   return Array.isArray(data) ? (data as ExternalShiftPlan[]) : [];
 }
 
@@ -134,31 +156,13 @@ export async function fetchTimonArrdeps(params: {
   url.searchParams.set('todate', params.todate);
   if (params.ssn) url.searchParams.set('ssn', params.ssn);
 
-  const res = await fetch(url.toString(), { method: 'GET', headers: timonAuthHeaders() });
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new HttpError(res.status, `Tímon arrdeps request failed: ${res.status}`, {
-      code: 'timon_arrdeps_failed',
-      details: text,
-    });
-  }
-
-  const data = (await res.json()) as unknown;
+  const data = await timonGet(url.toString(), 'arrdeps', 'timon_arrdeps_failed');
   return Array.isArray(data) ? (data as ExternalArrdep[]) : [];
 }
 
 // Everyone in Tímon, with contact details. One call returns all employees.
 export async function fetchTimonPeople(): Promise<ExternalPerson[]> {
   const cfg = getTimonConfig();
-  const res = await fetch(`${cfg.baseUrl}/presence/`, { method: 'GET', headers: timonAuthHeaders() });
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new HttpError(res.status, `Tímon presence request failed: ${res.status}`, {
-      code: 'timon_presence_failed',
-      details: text,
-    });
-  }
-
-  const data = (await res.json()) as unknown;
+  const data = await timonGet(`${cfg.baseUrl}/presence/`, 'presence', 'timon_presence_failed');
   return Array.isArray(data) ? (data as ExternalPerson[]) : [];
 }
