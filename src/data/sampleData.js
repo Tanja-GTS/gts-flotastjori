@@ -20,6 +20,19 @@ const ROUTES = [
   { route: '72', routeName: 'Selfoss – Flúðir', morning: '07:00–13:00', evening: '15:00–20:30' },
 ];
 
+// Made-up plates. FU-J42 does 51-A in the morning and 72 in the evening, so the
+// Day prototype has a bus that switches routes.
+const BUS_BY_SHIFT = {
+  '51-A|morning': 'FU-J42',
+  '51-A|evening': 'KX-118',
+  '52|morning': 'RT-503',
+  '52|evening': 'RT-503',
+  '53|morning': 'MB-271',
+  '53|evening': 'LP-640',
+  '72|morning': 'SN-905',
+  '72|evening': 'FU-J42',
+};
+
 function iso(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -113,6 +126,7 @@ function buildMonth(month) {
           season: 'winter',
           name: r.routeName,
           time: r[type],
+          defaultBus: BUS_BY_SHIFT[`${r.route}|${type}`] || '',
           driverId: driverId || '',
           driverName: driver ? driver.name : '',
           confirmationStatus: driver ? 'assigned' : 'unassigned',
