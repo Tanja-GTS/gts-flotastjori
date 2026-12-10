@@ -18,6 +18,8 @@ const ROUTES = [
   { route: '52', routeName: 'Selfoss – Hella', morning: '06:30–13:30', evening: '14:30–22:00' },
   { route: '53', routeName: 'Hella – Vík', morning: '06:00–14:00', evening: '14:00–22:00' },
   { route: '72', routeName: 'Selfoss – Flúðir', morning: '07:00–13:00', evening: '15:00–20:30' },
+  // Summer-style late shift past midnight, and a very early one.
+  { route: '55', routeName: 'Selfoss – Þorlákshöfn', morning: '03:00–09:30', evening: '17:00–00:30' },
 ];
 
 // Made-up plates. FU-J42 does 51-A in the morning and 72 in the evening, so the
@@ -31,6 +33,8 @@ const BUS_BY_SHIFT = {
   '53|evening': 'LP-640',
   '72|morning': 'SN-905',
   '72|evening': 'FU-J42',
+  '55|morning': 'HV-332',
+  '55|evening': 'HV-332',
 };
 
 function iso(d) {
